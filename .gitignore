@@ -1,0 +1,63 @@
+# === Dart / Flutter ===
+.pub-cache/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub/
+
+# === Python ===
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+venv/
+.venv/
+env/
+ENV/
+*.egg-info/
+*.egg
+
+# === Build artifacts ===
+build/
+.gradle/
+.kotlin/
+.cxx/
+
+# === Cache and uploads (ia-audio-server) ===
+ia-audio-server/app/cache/
+ia-audio-server/app/uploads/
+ia-audio-server/uploads/
+
+# === Database ===
+*.db
+*.sqlite
+*.sqlite3
+
+# === Android ===
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# === IDE ===
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+
+# === OS ===
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# === Logs ===
+*.log
+
+# === Miscellaneous ===
+*.swp
+*.bak
+*.tmp
+*.temp

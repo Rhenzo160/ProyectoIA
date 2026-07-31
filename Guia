@@ -1,0 +1,62 @@
+Aquí tienes el archivo de texto estructurado única y exclusivamente como una guía de comandos técnicos para tus proyectos de Python y Flutter, sin textos adicionales ni prompts.
+
+Puedes copiar todo el bloque de abajo y guardarlo directamente en un archivo llamado `GUIA_COMANDOS.txt`:
+
+```text
+========================================================================
+              MANUAL DE COMANDOS: PYTHON BACKEND & FLUTTER
+========================================================================
+
+------------------------------------------------------------------------
+1. ENTORNO DE BACKEND (PYTHON IA)
+------------------------------------------------------------------------
+
+• Crear el entorno virtual (Solo se ejecuta la primera vez):
+  python -m venv venv
+
+• Activar el entorno virtual desde PowerShell (Windows):
+  .\venv\Scripts\Activate.ps1
+
+• Activar el entorno virtual desde CMD tradicional (Windows):
+  .\venv\Scripts\activate.bat
+
+• Instalar los paquetes y dependencias del proyecto:
+  pip install -r requirements.txt
+
+• Desactivar el entorno virtual activo:
+  deactivate
+
+• Borrar el entorno virtual por completo (PowerShell):
+  Remove-Item -Recurse -Force .\venv
+
+• Ejecutar / Levantar el servidor de Python:
+  python main.py
+  uvicorn main:app --reload  
+  uvicorn main:app --host 0.0.0.0 --port 8000
+
+
+------------------------------------------------------------------------
+2. ENTORNO DE FRONTEND (FLUTTER APP)
+------------------------------------------------------------------------
+
+• Limpieza profunda de temporales y caché (Resuelve errores de Gradle):
+  flutter clean
+
+• Descargar y sincronizar los paquetes del archivo pubspec.yaml:
+  flutter pub get
+
+• Actualizar las dependencias a las versiones mayores más recientes:
+  flutter pub upgrade --major-versions
+
+• Compilar e instalar la aplicación en el dispositivo conectado:
+  flutter run
+
+• Listar todos los dispositivos y teléfonos detectados por el sistema:
+  flutter devices
+
+• Comprobar el estado general del entorno de desarrollo y SDKs:
+  flutter doctor
+
+========================================================================
+
+```

@@ -1,0 +1,14 @@
+[
+  {"intent": "PLAY_PAUSE", "patterns": ["pausa", "pausar", "detente", "para", "reproduce", "continuar", "reanudar", "sigue", "reproducir"]},
+  {"intent": "NEXT_TRACK", "patterns": ["siguiente", "cambia cancion", "cambia canción", "adelante", "próximo", "proximo", "saltar", "pasa", "siguiente cancion"]},
+  {"intent": "PREV_TRACK", "patterns": ["anterior", "atras", "atrás", "regresa", "previo", "retrocede", "devuelve", "anterior cancion", "volver"]},
+  {"intent": "VOLUME", "patterns": ["volumen", "sube el volumen", "baja el volumen", "más alto", "más bajo", "mas alto", "mas bajo", "sube volumen", "baja volumen"]},
+  {"intent": "PLAY_ARTIST", "patterns": ["reproduce a", "pon a", "coloca a", "quiero escuchar a", "ponme a", "busca a", "pon a"]},
+  {"intent": "PLAY_SONG", "patterns": ["reproduce", "pon la cancion", "pon la canción", "pon el tema", "pon la musica", "pon la música", "pon", "coloca", "quiero escuchar", "búscame", "buscame", "busca", "ponme", "reproduce la cancion", "reproduce la música"]},
+  {"intent": "FAVORITES", "patterns": ["favoritos", "favoritas", "favorito", "favorita", "mis favoritos", "mis favoritas", "canciones favoritas"]},
+  {"intent": "FAVORITE_ADD", "patterns": ["agrega a favoritos", "añade a favoritos", "marca como favorito", "agrega esta cancion", "guarda en favoritos", "me gusta"]},
+  {"intent": "FAVORITE_REMOVE", "patterns": ["quita de favoritos", "elimina de favoritos", "saca de favoritos", "ya no me gusta", "borra de favoritos"]},
+  {"intent": "PLAY_GENRE", "patterns": ["reproduce genero", "pon genero", "reproduce género", "pon género", "musica de", "música de", "quiero escuchar genero", "quiero escuchar género"]},
+  {"intent": "SHUFFLE", "patterns": ["aleatorio", "al azar", "modo aleatorio", "shuffle", "mezcla", "reproduce aleatorio", "pon aleatorio"]},
+  {"intent": "SLEEP_TIMER", "patterns": ["temporizador", "apagate en", "apágate en", "duerme en", "detente en", "timer", "en cuanto tiempo"]}
+]

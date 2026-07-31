@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+  <!-- ── Background glow ── -->
+  <path
+      android:fillColor="#FF1A0000"
+      android:pathData="M54,54m-42,0a42,42 0,1 1,84 0a42,42 0,1 1,-84 0" />
+
+  <!-- ── Cassette body ── -->
+  <path
+      android:fillColor="#FFFFFFFF"
+      android:pathData="M20,30 L88,30 A6,6 0,0,1 94,36 L94,78 A6,6 0,0,1 88,84 L20,84 A6,6 0,0,1 14,78 L14,36 A6,6 0,0,1 20,30 Z" />
+
+  <!-- ── Upper dark strip ── -->
+  <path
+      android:fillColor="#FF1A1A1A"
+      android:pathData="M20,30 L88,30 L88,40 L20,40 Z" />
+
+  <!-- ── Lower dark strip ── -->
+  <path
+      android:fillColor="#FF1A1A1A"
+      android:pathData="M20,74 L88,74 L88,84 L20,84 Z" />
+
+  <!-- ── Cassette label area ── -->
+  <path
+      android:fillColor="#FFD0D0D0"
+      android:pathData="M22,42 L86,42 L86,72 L22,72 Z" />
+
+  <!-- ── Left reel ── -->
+  <path
+      android:fillColor="#FF1A1A1A"
+      android:pathData="M36,48m7,0a7,7 0,1 1,-14 0a7,7 0,1 1,14 0Z" />
+  <path
+      android:fillColor="#FFFFFFFF"
+      android:pathData="M36,48m3,0a3,3 0,1 1,-6 0a3,3 0,1 1,6 0Z" />
+
+  <!-- ── Right reel ── -->
+  <path
+      android:fillColor="#FF1A1A1A"
+      android:pathData="M72,48m7,0a7,7 0,1 1,-14 0a7,7 0,1 1,14 0Z" />
+  <path
+      android:fillColor="#FFFFFFFF"
+      android:pathData="M72,48m3,0a3,3 0,1 1,-6 0a3,3 0,1 1,6 0Z" />
+
+  <!-- ── Tape path between reels ── -->
+  <path
+      android:fillColor="#FF333333"
+      android:pathData="M43,48 L65,48 L65,56 L43,56 Z" />
+
+  <!-- ── Center window border ── -->
+  <path
+      android:strokeWidth="1.5"
+      android:strokeColor="#FF666666"
+      android:fillColor="#FF0A0A0A"
+      android:pathData="M38,58 L70,58 A2,2 0,0,1 72,60 L72,66 A2,2 0,0,1 70,68 L38,68 A2,2 0,0,1 36,66 L36,60 A2,2 0,0,1 38,58 Z" />
+
+  <!-- ── Jagan eye - outer glow ── -->
+  <path
+      android:fillColor="#40FF0000"
+      android:pathData="M54,63m-10,0a10,8 0,1 1,20 0a10,8 0,1 1,-20 0" />
+
+  <!-- ── Jagan eye - red iris ── -->
+  <path
+      android:fillColor="#FFFF0000"
+      android:pathData="M54,63m-6,0a6,5 0,1 1,12 0a6,5 0,1 1,-12 0" />
+
+  <!-- ── Jagan eye - inner ring ── -->
+  <path
+      android:strokeWidth="1"
+      android:strokeColor="#FFFF6666"
+      android:fillColor="#00000000"
+      android:pathData="M54,63m-4,0a4,3.5 0,1 1,8 0a4,3.5 0,1 1,-8 0" />
+
+  <!-- ── Jagan eye - black pupil ── -->
+  <path
+      android:fillColor="#FF000000"
+      android:pathData="M54,63m-2.5,0a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0" />
+
+  <!-- ── Jagan markings - upper curve ── -->
+  <path
+      android:strokeWidth="1.5"
+      android:strokeColor="#FFFF0000"
+      android:fillColor="#00000000"
+      android:pathData="M44,56 Q50,52 54,52 Q58,52 64,56" />
+
+  <!-- ── Jagan markings - lower curve ── -->
+  <path
+      android:strokeWidth="1.5"
+      android:strokeColor="#FFFF0000"
+      android:fillColor="#00000000"
+      android:pathData="M44,70 Q50,74 54,74 Q58,74 64,70" />
+
+  <!-- ── Small marking lines ── -->
+  <path
+      android:strokeWidth="1.5"
+      android:strokeColor="#FFFF0000"
+      android:fillColor="#00000000"
+      android:pathData="M44,63 L46,63" />
+  <path
+      android:strokeWidth="1.5"
+      android:strokeColor="#FFFF0000"
+      android:fillColor="#00000000"
+      android:pathData="M62,63 L64,63" />
+
+</vector>
