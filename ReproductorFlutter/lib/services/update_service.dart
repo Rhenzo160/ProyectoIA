@@ -33,7 +33,7 @@ class AppUpdateInfo {
 class UpdateService {
   // Manifiesto de actualizaci?n (GitHub raw). Cambiar si se mueve el repo/ruta.
   static const String defaultManifestUrl =
-      'https://raw.githubusercontent.com/Rhenzo160/ProyectoIA/main/update.json';
+      'https://raw.githubusercontent.com/Rhenzo160/ProyectoIA/main/ReproductorFlutter/update.json';
   static const String _keyManifestUrl = 'update_manifest_url';
   static const String _keySkippedVersion = 'update_skipped_version';
 
