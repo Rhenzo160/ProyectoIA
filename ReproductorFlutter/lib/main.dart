@@ -249,15 +249,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _checkForAppUpdate({bool manual = false}) async {
-    final result = await UpdateService.checkForUpdate(includeSkipped: manual);
-    if (!mounted) return;
-    if (result.error != null) {
-      if (manual) _showSnackBar(result.error!);
-      return;
-    }
-    final info = result.info;
-    if (info == null) {
-      if (manual) _showSnackBar('No hay actualizaciones disponibles.');
+    final info = await UpdateService.checkForUpdate(includeSkipped: manual);
+    if (!mounted || info == null) {
+      if (manual && mounted) _showSnackBar('No hay actualizaciones disponibles.');
       return;
     }
     showDialog(
@@ -265,7 +259,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       barrierDismissible: !info.mandatory,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF1A1A1A),
-        title: const Text('Actualizaci?n disponible'),
+        title: const Text('Actualización disponible'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1264,7 +1258,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Reproductor Inteligente"),
+        title: const Text("Reproductor Inteligente v1.0.1"),
         actions: [
           IconButton(
             icon: const Icon(Icons.search),
@@ -2367,4 +2361,5 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 }
+
 

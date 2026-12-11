@@ -119,16 +119,11 @@ class _ServerConfigScreenState extends State<ServerConfigScreen> {
       _updateStatus = 'Buscando actualizaci?n...';
     });
     await _saveUpdateUrl();
-    final result = await UpdateService.checkForUpdate(includeSkipped: true);
+    final info = await UpdateService.checkForUpdate(includeSkipped: true);
     if (!mounted) return;
     setState(() => _isCheckingUpdate = false);
-    if (result.error != null) {
-      setState(() => _updateStatus = result.error!);
-      return;
-    }
-    final info = result.info;
     if (info == null) {
-      setState(() => _updateStatus = 'No hay actualizaci?n disponible. (actual: ${UpdateService.currentVersion}+${UpdateService.currentBuild})');
+      setState(() => _updateStatus = 'No hay actualizaci?n disponible (o URL no configurada).');
       return;
     }
     setState(() => _updateStatus = 'Nueva versi?n: ${info.latestVersion}');

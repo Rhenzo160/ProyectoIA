@@ -30,29 +30,16 @@ class AppUpdateInfo {
   }
 }
 
-class UpdateCheckResult {
-  final AppUpdateInfo? info;
-  final String? error;
-  final bool upToDate;
-  const UpdateCheckResult._({this.info, this.error, this.upToDate = false});
-
-  factory UpdateCheckResult.update(AppUpdateInfo info) => UpdateCheckResult._(info: info);
-  factory UpdateCheckResult.upToDate() => const UpdateCheckResult._(upToDate: true);
-  factory UpdateCheckResult.error(String msg) => UpdateCheckResult._(error: msg);
-
-  bool get hasUpdate => info != null;
-}
-
 class UpdateService {
-  // Cambia esta URL por tu manifiesto real (GitHub raw, tu servidor, etc.)
+  // Manifiesto de actualizaci?n (GitHub raw). Cambiar si se mueve el repo/ruta.
   static const String defaultManifestUrl =
-      'https://raw.githubusercontent.com/TU_USUARIO/TU_REPO/main/update.json';
+      'https://raw.githubusercontent.com/Rhenzo160/ProyectoIA/main/update.json';
   static const String _keyManifestUrl = 'update_manifest_url';
   static const String _keySkippedVersion = 'update_skipped_version';
 
   // Mantener en sync con pubspec.yaml version:
-  static const String currentVersion = '1.0.0';
-  static const int currentBuild = 1;
+  static const String currentVersion = '1.0.1';
+  static const int currentBuild = 2;
 
   static Future<String> getManifestUrl() async {
     final prefs = await SharedPreferences.getInstance();
@@ -64,23 +51,15 @@ class UpdateService {
     await prefs.setString(_keyManifestUrl, url.trim());
   }
 
-  static Future<UpdateCheckResult> checkForUpdate({bool includeSkipped = false}) async {
-    final manifestUrl = (await getManifestUrl()).trim();
+  static Future<AppUpdateInfo?> checkForUpdate({bool includeSkipped = false}) async {
+    final manifestUrl = await getManifestUrl();
     if (manifestUrl.isEmpty || manifestUrl.contains('TU_USUARIO')) {
-      return UpdateCheckResult.error('URL de manifiesto no configurada.');
+      return null; // not configured
     }
     try {
-      final uri = Uri.parse(manifestUrl);
-      final res = await http.get(uri).timeout(const Duration(seconds: 10));
-      if (res.statusCode != 200) {
-        return UpdateCheckResult.error(
-          'No se pudo leer el manifiesto (HTTP ${res.statusCode}). URL: $manifestUrl');
-      }
-      final decoded = json.decode(res.body);
-      if (decoded is! Map<String, dynamic>) {
-        return UpdateCheckResult.error('El manifiesto no es un JSON v?lido (objeto).');
-      }
-      final data = decoded;
+      final res = await http.get(Uri.parse(manifestUrl)).timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) return null;
+      final data = json.decode(res.body) as Map<String, dynamic>;
       // allow platform-specific keys: {"android": {...}, "windows": {...}}
       Map<String, dynamic> platformData = data;
       if (Platform.isAndroid && data['android'] is Map) {
@@ -89,24 +68,20 @@ class UpdateService {
         platformData = Map<String, dynamic>.from(data['windows'] as Map);
       }
       final info = AppUpdateInfo.fromJson(platformData);
-      if (info.latestVersion.isEmpty || info.downloadUrl.isEmpty) {
-        return UpdateCheckResult.error('El manifiesto no tiene latestVersion/downloadUrl para esta plataforma.');
-      }
+      if (info.latestVersion.isEmpty || info.downloadUrl.isEmpty) return null;
 
       final isNewer = _isNewer(info.latestVersion, currentVersion, currentBuild);
-      if (!isNewer) return UpdateCheckResult.upToDate();
+      if (!isNewer) return null;
 
       if (!includeSkipped) {
         final prefs = await SharedPreferences.getInstance();
         final skipped = prefs.getString(_keySkippedVersion);
-        if (skipped == info.latestVersion && !info.mandatory) {
-          return UpdateCheckResult.upToDate();
-        }
+        if (skipped == info.latestVersion && !info.mandatory) return null;
       }
-      return UpdateCheckResult.update(info);
+      return info;
     } catch (e) {
       debugPrint('Update check failed: $e');
-      return UpdateCheckResult.error('Error al comprobar actualizaci?n: $e');
+      return null;
     }
   }
 
@@ -123,8 +98,7 @@ class UpdateService {
 
     final currentParts = current.split('+');
     final currentName = currentParts[0].trim();
-    final currentBuildParsed =
-        currentParts.length > 1 ? int.tryParse(currentParts[1].trim()) ?? 0 : currentBuildNum;
+    final currentBuildParsed = currentParts.length > 1 ? int.tryParse(currentParts[1].trim()) ?? 0 : currentBuildNum;
 
     final l = latestName.split('.').map((e) => int.tryParse(e) ?? 0).toList();
     final c = currentName.split('.').map((e) => int.tryParse(e) ?? 0).toList();
@@ -146,13 +120,7 @@ class UpdateService {
         final result = await Process.run('cmd', ['/c', 'start', '', uri.toString()]);
         return result.exitCode == 0;
       } else if (Platform.isAndroid) {
-        final result = await Process.run('am', [
-          'start',
-          '-a',
-          'android.intent.action.VIEW',
-          '-d',
-          uri.toString(),
-        ]);
+        final result = await Process.run('am', ['start', '-a', 'android.intent.action.VIEW', '-d', uri.toString()]);
         return result.exitCode == 0;
       } else if (Platform.isLinux) {
         final result = await Process.run('xdg-open', [uri.toString()]);

@@ -1,0 +1,14 @@
+﻿{
+  "windows": {
+    "latestVersion": "1.0.2+3",
+    "downloadUrl": "https://github.com/Rhenzo160/ProyectoIA/releases/latest",
+    "notes": "Nueva version disponible: mejoras de audio en Windows y sistema de actualizaciones.",
+    "mandatory": false
+  },
+  "android": {
+    "latestVersion": "1.0.2+3",
+    "downloadUrl": "https://github.com/Rhenzo160/ProyectoIA/releases/latest",
+    "notes": "Nueva version disponible: mejoras de reproduccion y actualizaciones.",
+    "mandatory": false
+  }
+}
