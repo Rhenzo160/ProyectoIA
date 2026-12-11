@@ -38,8 +38,8 @@ class UpdateService {
   static const String _keySkippedVersion = 'update_skipped_version';
 
   // Mantener en sync con pubspec.yaml version:
-  static const String currentVersion = '1.0.1';
-  static const int currentBuild = 2;
+  static const String currentVersion = '1.0.2';
+  static const int currentBuild = 3;
 
   static Future<String> getManifestUrl() async {
     final prefs = await SharedPreferences.getInstance();

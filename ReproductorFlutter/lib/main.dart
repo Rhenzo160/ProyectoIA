@@ -1258,7 +1258,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Reproductor Inteligente v1.0.1"),
+        title: const Text("Reproductor Inteligente v1.0.2"),
         actions: [
           IconButton(
             icon: const Icon(Icons.search),
