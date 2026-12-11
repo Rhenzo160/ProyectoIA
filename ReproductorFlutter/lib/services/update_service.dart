@@ -51,8 +51,26 @@ class UpdateService {
     await prefs.setString(_keyManifestUrl, url.trim());
   }
 
+  static String _normalizeManifestUrl(String url) {
+    var u = url.trim();
+    // Convert GitHub web URLs to raw URLs.
+    // https://github.com/USER/REPO/blob/BRANCH/path -> https://raw.githubusercontent.com/USER/REPO/BRANCH/path
+    final blob = RegExp(r'^https://github\.com/([^/]+)/([^/]+)/blob/(.+)$');
+    final m1 = blob.firstMatch(u);
+    if (m1 != null) return 'https://raw.githubusercontent.com/${m1.group(1)}/${m1.group(2)}/${m1.group(3)}';
+    // https://github.com/USER/REPO/tree/BRANCH/path (sometimes used for files) -> raw
+    final tree = RegExp(r'^https://github\.com/([^/]+)/([^/]+)/tree/(.+)$');
+    final m2 = tree.firstMatch(u);
+    if (m2 != null) return 'https://raw.githubusercontent.com/${m2.group(1)}/${m2.group(2)}/${m2.group(3)}';
+    // https://raw.github.com/... -> raw.githubusercontent.com/...
+    if (u.startsWith('https://raw.github.com/')) {
+      u = u.replaceFirst('https://raw.github.com/', 'https://raw.githubusercontent.com/');
+    }
+    return u;
+  }
+
   static Future<AppUpdateInfo?> checkForUpdate({bool includeSkipped = false}) async {
-    final manifestUrl = await getManifestUrl();
+    final manifestUrl = _normalizeManifestUrl(await getManifestUrl());
     if (manifestUrl.isEmpty || manifestUrl.contains('TU_USUARIO')) {
       return null; // not configured
     }
