@@ -1,0 +1,14 @@
+﻿{
+  "android": {
+    "latestVersion": "1.0.1+2",
+    "downloadUrl": "https://github.com/TU_USUARIO/TU_REPO/releases/download/v1.0.1/app-release.apk",
+    "notes": "Mejoras de reproducción y correcciones.",
+    "mandatory": false
+  },
+  "windows": {
+    "latestVersion": "1.0.1+2",
+    "downloadUrl": "https://github.com/TU_USUARIO/TU_REPO/releases/download/v1.0.1/ReproductorUltraPro-windows.zip",
+    "notes": "Mejoras de reproducción y correcciones.",
+    "mandatory": false
+  }
+}

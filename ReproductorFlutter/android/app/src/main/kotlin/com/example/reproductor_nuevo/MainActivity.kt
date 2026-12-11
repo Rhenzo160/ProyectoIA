@@ -1,4 +1,4 @@
-package com.example.reproductor_nuevo
+﻿package com.example.reproductor_nuevo
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -14,32 +14,37 @@ import android.media.audiofx.Equalizer
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.MediaStore
 import android.view.KeyEvent
-import androidx.core.app.NotificationCompat
-import androidx.media.app.NotificationCompat.MediaStyle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.abs
 
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.example.reproductor_nuevo/metadata"
     private val CONTROLS_CHANNEL = "com.example.reproductor_nuevo/controls"
     private val MEDIA_CHANNEL = "com.example.reproductor_nuevo/media_session"
 
-    private var volumePressTimes = mutableListOf<Long>()
-    private val TRIPLE_CLICK_WINDOW = 1500L
+    private val volumePressTimes = ArrayDeque<Long>()
+    private val tripleClickWindowMs = 1500L
+    private val minVolumePressIntervalMs = 80L
+    private var lastVoiceTriggerAt = 0L
+
     private var equalizer: Equalizer? = null
-    private var vibrator: Vibrator? = null
+    private var equalizerSessionId: Int = 0
     private var mediaSession: MediaSession? = null
     private var currentAlbumArtBitmap: Bitmap? = null
+    private var currentArtSourcePath: String? = null
 
     companion object {
+        @Volatile
         var pendingControlsAction: ((String, Any?) -> Unit)? = null
     }
 
@@ -47,16 +52,12 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
 
         pendingControlsAction = { method, args ->
-            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CONTROLS_CHANNEL)
-                .invokeMethod(method, args)
-        }
-
-        vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
-            vm.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            try {
+                MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CONTROLS_CHANNEL)
+                    .invokeMethod(method, args)
+            } catch (_: Exception) {
+                // Flutter side may not be ready.
+            }
         }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, MEDIA_CHANNEL).setMethodCallHandler { call, result ->
@@ -74,7 +75,8 @@ class MainActivity : FlutterActivity() {
                 }
                 "updatePlaybackState" -> {
                     val isPlaying = call.argument<Boolean>("isPlaying") ?: false
-                    updatePlaybackState(isPlaying)
+                    val positionMs = call.argument<Number>("positionMs")?.toLong() ?: PlaybackState.PLAYBACK_POSITION_UNKNOWN
+                    updatePlaybackState(isPlaying, positionMs)
                     result.success(true)
                 }
                 "disposeMediaSession" -> {
@@ -83,7 +85,7 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 "getAudioSessionId" -> {
-                    result.success(currentAudioSessionId)
+                    result.success(getOrCreateAudioSessionId())
                 }
                 else -> result.notImplemented()
             }
@@ -93,27 +95,24 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "getMetadata" -> {
                     val path = call.argument<String>("path") ?: ""
-                    val metadata = getAudioMetadata(path)
-                    result.success(metadata)
+                    result.success(getAudioMetadata(path))
                 }
                 "getAlbumArt" -> {
                     val path = call.argument<String>("path") ?: ""
-                    val artPath = saveAlbumArt(path)
-                    result.success(artPath)
+                    result.success(saveAlbumArt(path))
                 }
                 "scanAudioDirectories" -> {
-                    val dirs = scanAudioDirectories()
-                    result.success(dirs)
+                    result.success(scanAudioDirectories())
                 }
                 "getEqualizerBands" -> {
                     val sessionId = call.argument<Int>("audioSessionId") ?: 0
-                    val bands = getEqualizerBands(sessionId)
-                    result.success(bands)
+                    result.success(getEqualizerBands(sessionId))
                 }
                 "setEqualizerBand" -> {
                     val band = call.argument<Int>("band") ?: 0
                     val level = call.argument<Double>("level") ?: 0.0
-                    setEqualizerBand(band, level.toFloat())
+                    val sessionId = call.argument<Int>("audioSessionId") ?: 0
+                    setEqualizerBand(band, level.toFloat(), sessionId)
                     result.success(true)
                 }
                 "releaseEqualizer" -> {
@@ -127,12 +126,21 @@ class MainActivity : FlutterActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent?): Boolean {
         if (event?.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
-            val now = System.currentTimeMillis()
-            volumePressTimes.add(now)
-            volumePressTimes.removeAll { now - it > TRIPLE_CLICK_WINDOW }
+            val now = SystemClock.uptimeMillis()
+            val last = volumePressTimes.lastOrNull()
+            if (last == null || now - last >= minVolumePressIntervalMs) {
+                volumePressTimes.addLast(now)
+            }
+            while (volumePressTimes.isNotEmpty() && now - volumePressTimes.first() > tripleClickWindowMs) {
+                volumePressTimes.removeFirst()
+            }
             if (volumePressTimes.size >= 3) {
                 volumePressTimes.clear()
-                triggerVoiceAssistant()
+                // Avoid double-triggering if system sends repeated events.
+                if (now - lastVoiceTriggerAt > 1000L) {
+                    lastVoiceTriggerAt = now
+                    triggerVoiceAssistant()
+                }
                 return true
             }
         }
@@ -140,65 +148,104 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun triggerVoiceAssistant() {
-        vibrator?.let {
-            if (it.hasVibrator()) {
-                val effect = VibrationEffect.createOneShot(100, VibrationEffect.DEFAULT_AMPLITUDE)
-                it.vibrate(effect)
+        vibrateShort()
+        sendControlToFlutter("volumeTripleClick")
+    }
+
+    private fun vibrateShort() {
+        try {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+                vm.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
             }
-        }
-        flutterEngine?.dartExecutor?.binaryMessenger?.let { messenger ->
-            MethodChannel(messenger, CONTROLS_CHANNEL).invokeMethod("volumeTripleClick", null)
+            if (!vibrator.hasVibrator()) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(80)
+            }
+        } catch (_: Exception) {
+            // Vibration is best-effort.
         }
     }
 
-    // ─── MediaSession ──────────────────────────────────────────
+    private fun sendControlToFlutter(method: String, args: Any? = null) {
+        val engine = flutterEngine ?: return
+        try {
+            MethodChannel(engine.dartExecutor.binaryMessenger, CONTROLS_CHANNEL)
+                .invokeMethod(method, args)
+        } catch (_: Exception) {
+        }
+    }
+
+    // --- MediaSession -------------------------------------------------------
 
     private fun initMediaSession() {
         if (mediaSession != null) return
         createNotificationChannel()
 
-        val intent = packageManager.getLaunchIntentForPackage(packageName)
-        val pendingIntent = PendingIntent.getActivity(
-            this, 0, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        mediaSession = MediaSession(this, "MusicPlayerSession").apply {
+        val session = MediaSession(this, "MusicPlayerSession").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() {
-                    flutterEngine?.dartExecutor?.binaryMessenger?.let { messenger ->
-                        MethodChannel(messenger, CONTROLS_CHANNEL).invokeMethod("mediaPlay", null)
-                    }
+                    sendControlToFlutter("mediaPlay")
                 }
+
                 override fun onPause() {
-                    flutterEngine?.dartExecutor?.binaryMessenger?.let { messenger ->
-                        MethodChannel(messenger, CONTROLS_CHANNEL).invokeMethod("mediaPause", null)
-                    }
+                    sendControlToFlutter("mediaPause")
                 }
+
                 override fun onSkipToNext() {
-                    flutterEngine?.dartExecutor?.binaryMessenger?.let { messenger ->
-                        MethodChannel(messenger, CONTROLS_CHANNEL).invokeMethod("mediaNext", null)
-                    }
+                    sendControlToFlutter("mediaNext")
                 }
+
                 override fun onSkipToPrevious() {
-                    flutterEngine?.dartExecutor?.binaryMessenger?.let { messenger ->
-                        MethodChannel(messenger, CONTROLS_CHANNEL).invokeMethod("mediaPrev", null)
-                    }
+                    sendControlToFlutter("mediaPrev")
+                }
+
+                override fun onStop() {
+                    sendControlToFlutter("mediaPause")
                 }
             })
+            setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
             isActive = true
         }
+
+        val state = PlaybackState.Builder()
+            .setState(PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
+            .setActions(supportedPlaybackActions())
+            .build()
+        session.setPlaybackState(state)
+
+        mediaSession = session
+        MusicState.mediaSessionToken = session.sessionToken
+        syncMusicStateFromSession(isPlaying = false)
+    }
+
+    private fun supportedPlaybackActions(): Long {
+        return PlaybackState.ACTION_PLAY or
+            PlaybackState.ACTION_PAUSE or
+            PlaybackState.ACTION_PLAY_PAUSE or
+            PlaybackState.ACTION_SKIP_TO_NEXT or
+            PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+            PlaybackState.ACTION_STOP
     }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                "music_player_channel",
+                MusicForegroundService.CHANNEL_ID,
                 "Reproductor",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Control de reproducción musical"
+                description = "Control de reproducci?n musical"
                 setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(channel)
@@ -206,228 +253,320 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun updateMediaMetadata(title: String, artist: String, artPath: String?) {
-        mediaSession?.let { session ->
-            val bitmap = artPath?.let { loadBitmap(it) }
-            if (bitmap != null) currentAlbumArtBitmap = bitmap
-            session.setMetadata(
-                MediaMetadata.Builder()
-                    .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                    .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
-                    .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, bitmap ?: currentAlbumArtBitmap)
-                    .build()
-            )
-        }
-    }
+        val session = mediaSession ?: run {
+            initMediaSession()
+            mediaSession
+        } ?: return
 
-    private fun updatePlaybackState(isPlaying: Boolean) {
-        mediaSession?.let { session ->
-            val meta = session.controller.metadata
-            val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
-            val artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
-            val state = if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
-            val actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-                    PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS
-            session.setPlaybackState(
-                PlaybackState.Builder()
-                    .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
-                    .setActions(actions)
-                    .build()
-            )
-        }
-        updateMusicState(
-            mediaSession?.controller?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "",
-            mediaSession?.controller?.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "",
-            isPlaying
+        val bitmap = resolveAlbumArtBitmap(artPath)
+        val safeTitle = title.ifBlank { "Reproduciendo" }
+        val safeArtist = artist.ifBlank { "Desconocido" }
+
+        session.setMetadata(
+            MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, safeTitle)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, safeArtist)
+                .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, bitmap)
+                .build()
         )
-        if (isPlaying) {
-            startMusicForegroundService()
-        } else {
-            stopMusicForegroundService()
-        }
+
+        MusicState.title = safeTitle
+        MusicState.artist = safeArtist
+        MusicState.albumArtBitmap = bitmap
+        MusicState.mediaSessionToken = session.sessionToken
+
+        // Refresh notification so metadata stays in sync.
+        MusicForegroundService.requestUpdate(this)
     }
 
-    private fun updateMusicState(title: String, artist: String, isPlaying: Boolean) {
-        MusicState.title = title
-        MusicState.artist = artist
-        MusicState.albumArtBitmap = currentAlbumArtBitmap
+    private fun updatePlaybackState(isPlaying: Boolean, positionMs: Long) {
+        val session = mediaSession ?: run {
+            initMediaSession()
+            mediaSession
+        } ?: return
+
+        val state = if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
+        session.setPlaybackState(
+            PlaybackState.Builder()
+                .setState(state, positionMs, 1f)
+                .setActions(supportedPlaybackActions())
+                .build()
+        )
+        session.isActive = true
+
+        syncMusicStateFromSession(isPlaying)
+        MusicForegroundService.requestUpdate(this)
+    }
+
+    private fun syncMusicStateFromSession(isPlaying: Boolean) {
+        val meta = mediaSession?.controller?.metadata
+        MusicState.title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: MusicState.title
+        MusicState.artist = meta?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: MusicState.artist
+        MusicState.albumArtBitmap = currentAlbumArtBitmap ?: MusicState.albumArtBitmap
         MusicState.isPlaying = isPlaying
+        MusicState.mediaSessionToken = mediaSession?.sessionToken
     }
 
-    private fun startMusicForegroundService() {
-        val intent = Intent(this, MusicForegroundService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(intent)
-        } else {
-            @Suppress("DEPRECATION")
-            startService(intent)
+    private fun resolveAlbumArtBitmap(artPath: String?): Bitmap? {
+        val path = artPath?.trim().orEmpty()
+        if (path.isEmpty()) return currentAlbumArtBitmap
+        if (path == currentArtSourcePath && currentAlbumArtBitmap != null) {
+            return currentAlbumArtBitmap
         }
+        val decoded = loadBitmap(path)
+        if (decoded != null) {
+            currentAlbumArtBitmap = decoded
+            currentArtSourcePath = path
+            return decoded
+        }
+        return currentAlbumArtBitmap
     }
 
     private fun stopMusicForegroundService() {
-        val intent = Intent(this, MusicForegroundService::class.java)
-        stopService(intent)
+        try {
+            val intent = Intent(this, MusicForegroundService::class.java).apply {
+                action = MusicForegroundService.ACTION_STOP
+            }
+            startService(intent)
+        } catch (_: Exception) {
+        }
     }
 
     private fun loadBitmap(path: String): Bitmap? {
         return try {
-            BitmapFactory.decodeFile(path)
-        } catch (e: Exception) {
+            val file = File(path)
+            if (!file.exists() || !file.isFile) return null
+
+            // Decode bounds first to sample large artwork and avoid OOM.
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bounds)
+            val srcW = bounds.outWidth
+            val srcH = bounds.outHeight
+            if (srcW <= 0 || srcH <= 0) return null
+
+            val maxSize = 512
+            var sample = 1
+            while ((srcW / sample) > maxSize || (srcH / sample) > maxSize) {
+                sample *= 2
+            }
+
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            BitmapFactory.decodeFile(path, options)
+        } catch (_: Exception) {
+            null
+        } catch (_: OutOfMemoryError) {
             null
         }
     }
 
     private fun disposeMediaSession() {
-        mediaSession?.isActive = false
-        mediaSession?.release()
-        mediaSession = null
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.cancelAll()
+        try {
+            mediaSession?.isActive = false
+            mediaSession?.setPlaybackState(
+                PlaybackState.Builder()
+                    .setState(PlaybackState.STATE_STOPPED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f)
+                    .setActions(0)
+                    .build()
+            )
+            mediaSession?.release()
+        } catch (_: Exception) {
+        } finally {
+            mediaSession = null
+            MusicState.mediaSessionToken = null
+            MusicState.isPlaying = false
+        }
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(MusicForegroundService.NOTIFICATION_ID)
+        } catch (_: Exception) {
+        }
     }
 
     override fun onDestroy() {
         pendingControlsAction = null
         disposeMediaSession()
+        releaseEqualizer()
         super.onDestroy()
     }
 
-    // ─── Scan ──────────────────────────────────────────────────
+    // --- Scan ---------------------------------------------------------------
 
     private fun scanAudioDirectories(): List<String> {
-        val dirs = mutableSetOf<String>()
+        val dirs = linkedSetOf<String>()
         try {
             val uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
             val projection = arrayOf(MediaStore.Audio.Media.DATA)
-            val cursor = contentResolver.query(uri, projection, null, null, null)
+            val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+            val cursor = contentResolver.query(uri, projection, selection, null, null)
             cursor?.use {
                 val dataIndex = it.getColumnIndex(MediaStore.Audio.Media.DATA)
+                if (dataIndex < 0) return@use
                 while (it.moveToNext()) {
-                    val path = it.getString(dataIndex)
-                    val dir = File(path).parent
-                    if (dir != null) dirs.add(dir)
+                    val path = it.getString(dataIndex) ?: continue
+                    val parent = File(path).parentFile ?: continue
+                    if (parent.exists() && parent.isDirectory) {
+                        dirs.add(parent.absolutePath)
+                    }
                 }
             }
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (_: Exception) {
         }
         return dirs.toList()
     }
 
-    // ─── Equalizer ─────────────────────────────────────────────
+    // --- Equalizer ----------------------------------------------------------
 
-    private var currentAudioSessionId: Int = 0
+    private fun getOrCreateAudioSessionId(): Int {
+        if (equalizerSessionId != 0) return equalizerSessionId
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val generated = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                am.generateAudioSessionId()
+            } else {
+                0
+            }
+            if (generated > 0) {
+                equalizerSessionId = generated
+            }
+        } catch (_: Exception) {
+        }
+        return equalizerSessionId
+    }
 
     private fun ensureEqualizer(sessionId: Int = 0): Equalizer? {
-        if (equalizer == null || sessionId != 0) {
-            equalizer?.release()
-            try {
-                var actualSessionId = sessionId
-                if (actualSessionId == 0) {
-                    if (currentAudioSessionId == 0) {
-                        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-                        currentAudioSessionId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            am.generateAudioSessionId()
-                        } else {
-                            0
-                        }
-                    }
-                    actualSessionId = currentAudioSessionId
-                }
-                equalizer = Equalizer(0, actualSessionId)
-                equalizer?.enabled = true
-            } catch (e: Exception) {
-                e.printStackTrace()
-                return null
-            }
+        val requested = when {
+            sessionId > 0 -> sessionId
+            equalizerSessionId > 0 -> equalizerSessionId
+            else -> getOrCreateAudioSessionId()
         }
-        return equalizer
+        if (requested <= 0) return null
+
+        if (equalizer != null && equalizerSessionId == requested) {
+            return equalizer
+        }
+
+        releaseEqualizer()
+        return try {
+            val eq = Equalizer(0, requested)
+            eq.enabled = true
+            equalizer = eq
+            equalizerSessionId = requested
+            eq
+        } catch (_: Exception) {
+            equalizer = null
+            null
+        }
     }
 
     private fun getEqualizerBands(sessionId: Int = 0): List<Map<String, Any>> {
         val eq = ensureEqualizer(sessionId) ?: return emptyList()
         val result = mutableListOf<Map<String, Any>>()
-        try {
-            val bands = eq.numberOfBands
+        return try {
+            val bands = eq.numberOfBands.toInt()
             val range = eq.bandLevelRange
             val minLevel = range[0] / 100.0
             val maxLevel = range[1] / 100.0
             for (i in 0 until bands) {
-                val bi = i.toUShort().toShort()
-                val freq = eq.getCenterFreq(bi) / 1000f
-                val level = eq.getBandLevel(bi) / 100.0
-                result.add(mapOf(
-                    "band" to i,
-                    "frequency" to freq,
-                    "minLevel" to minLevel,
-                    "maxLevel" to maxLevel,
-                    "level" to level,
-                ))
+                val bandIndex = i.toShort()
+                val freq = eq.getCenterFreq(bandIndex) / 1000f
+                val level = eq.getBandLevel(bandIndex) / 100.0
+                result.add(
+                    mapOf(
+                        "band" to i,
+                        "frequency" to freq,
+                        "minLevel" to minLevel,
+                        "maxLevel" to maxLevel,
+                        "level" to level,
+                    )
+                )
             }
-            if (result.size >= 5) {
-                result.sortBy { it["frequency"] as Float }
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
+            result.sortBy { (it["frequency"] as Number).toFloat() }
+            result
+        } catch (_: Exception) {
+            emptyList()
         }
-        return result
     }
 
-    private fun setEqualizerBand(band: Int, level: Float) {
-        val eq = ensureEqualizer() ?: return
+    private fun setEqualizerBand(band: Int, level: Float, sessionId: Int = 0) {
+        val eq = ensureEqualizer(sessionId) ?: return
         try {
-            eq.setBandLevel(band.toUShort().toShort(), (level * 100).toInt().toUShort().toShort())
-        } catch (e: Exception) {
-            e.printStackTrace()
+            val range = eq.bandLevelRange
+            val min = range[0].toInt()
+            val max = range[1].toInt()
+            val target = (level * 100).toInt().coerceIn(min, max)
+            eq.setBandLevel(band.toShort(), target.toShort())
+        } catch (_: Exception) {
         }
     }
 
     private fun releaseEqualizer() {
-        equalizer?.release()
-        equalizer = null
+        try {
+            equalizer?.enabled = false
+            equalizer?.release()
+        } catch (_: Exception) {
+        } finally {
+            equalizer = null
+        }
     }
 
-    // ─── Metadata ──────────────────────────────────────────────
+    // --- Metadata -----------------------------------------------------------
 
     private fun getAudioMetadata(path: String): Map<String, String> {
         val mmr = MediaMetadataRetriever()
-        try {
+        return try {
             mmr.setDataSource(path)
-            return mapOf(
+            mapOf(
                 "title" to (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE) ?: ""),
                 "artist" to (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST) ?: ""),
                 "album" to (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM) ?: ""),
                 "genre" to (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE) ?: ""),
                 "year" to (mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR) ?: ""),
             )
-        } catch (e: Exception) {
-            return mapOf(
-                "title" to "", "artist" to "", "album" to "", "genre" to "", "year" to ""
+        } catch (_: Exception) {
+            mapOf(
+                "title" to "",
+                "artist" to "",
+                "album" to "",
+                "genre" to "",
+                "year" to ""
             )
         } finally {
-            mmr.release()
+            try {
+                mmr.release()
+            } catch (_: Exception) {
+            }
         }
     }
 
     private fun saveAlbumArt(path: String): String? {
         val mmr = MediaMetadataRetriever()
-        try {
+        return try {
             mmr.setDataSource(path)
-            val data = mmr.embeddedPicture
-            if (data != null) {
-                val cacheDir = cacheDir
-                val name = File(path).nameWithoutExtension
-                val artFile = File(cacheDir, "album_art_${name}.jpg")
-                if (!artFile.exists()) {
-                    FileOutputStream(artFile).use { fos ->
-                        fos.write(data)
-                    }
+            val data = mmr.embeddedPicture ?: return null
+
+            val name = File(path).nameWithoutExtension.ifBlank { "track" }
+            val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_").take(40)
+            val key = abs(path.hashCode()).toString()
+            val artFile = File(cacheDir, "album_art_${safeName}_$key.jpg")
+
+            if (!artFile.exists() || artFile.length() == 0L) {
+                FileOutputStream(artFile).use { fos ->
+                    fos.write(data)
+                    fos.flush()
                 }
-                return artFile.absolutePath
             }
-        } catch (e: Exception) {
-            return null
+            artFile.absolutePath
+        } catch (_: Exception) {
+            null
         } finally {
-            mmr.release()
+            try {
+                mmr.release()
+            } catch (_: Exception) {
+            }
         }
-        return null
     }
 }
+

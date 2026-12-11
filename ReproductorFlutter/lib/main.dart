@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -16,6 +16,7 @@ import 'services/api_service.dart';
 import 'services/animation_sync_service.dart';
 import 'services/websocket_service.dart';
 import 'services/server_config_service.dart';
+import 'services/update_service.dart';
 import 'screens/server_config_screen.dart';
 import 'models/song_metadata.dart';
 import 'services/notification_service.dart';
@@ -44,7 +45,7 @@ class CustomColors {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   FlutterError.onError = (details) {
-    debugPrint('🔥 FLUTTER ERROR: ${details.exception}\n${details.stack}');
+    debugPrint('ðŸ”¥ FLUTTER ERROR: ${details.exception}\n${details.stack}');
   };
   await StorageService.init();
   await ServerConfigService.init();
@@ -194,7 +195,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     switch (call.method) {
       case 'volumeTripleClick':
         if (!mounted) return null;
-        _showSnackBar('🔊 Triple clic detectado, activando voz...');
+        _showSnackBar('ðŸ”Š Triple clic detectado, activando voz...');
         await _startVoiceSearch();
         return null;
       case 'mediaPlay':
@@ -242,6 +243,55 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } else {
       await _loadSavedGenrePlaylists();
     }
+    // Comprobar actualizaci?n por internet (no bloquea si no est? configurado)
+    unawaited(_checkForAppUpdate());
+  }
+
+  Future<void> _checkForAppUpdate({bool manual = false}) async {
+    final info = await UpdateService.checkForUpdate(includeSkipped: manual);
+    if (!mounted || info == null) {
+      if (manual && mounted) _showSnackBar('No hay actualizaciones disponibles.');
+      return;
+    }
+    showDialog(
+      context: context,
+      barrierDismissible: !info.mandatory,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1A1A),
+        title: const Text('Actualizaci?n disponible'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Actual: ${UpdateService.currentVersion}+${UpdateService.currentBuild}'),
+            const SizedBox(height: 6),
+            Text('Nueva: ${info.latestVersion}', style: const TextStyle(fontWeight: FontWeight.bold)),
+            if ((info.notes ?? '').isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(info.notes!, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+            ],
+          ],
+        ),
+        actions: [
+          if (!info.mandatory)
+            TextButton(
+              onPressed: () async {
+                await UpdateService.skipVersion(info.latestVersion);
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Omitir'),
+            ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Luego')),
+          FilledButton(
+            onPressed: () async {
+              await UpdateService.openDownloadUrl(info.downloadUrl);
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('Descargar'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<String> _getDeviceId() async {
@@ -298,7 +348,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _autoScanDirectories() async {
     try {
-      _showSnackBar('🔍 Escaneando dispositivo...');
+      _showSnackBar('ðŸ” Escaneando dispositivo...');
       final dirs = await Id3Helper.scanDirectories();
       for (final dir in dirs) {
         if (!_folders.contains(dir)) {
@@ -311,11 +361,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         await _scanAllFolders();
       }
       if (!mounted) return;
-      _showSnackBar('✅ Escaneo completo: ${_folders.length} carpetas');
+      _showSnackBar('âœ… Escaneo completo: ${_folders.length} carpetas');
     } catch (e) {
       debugPrint('Auto-scan error: $e');
       if (!mounted) return;
-      _showSnackBar('❌ Error al escanear: $e');
+      _showSnackBar('âŒ Error al escanear: $e');
     }
   }
 
@@ -548,7 +598,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _lyrics = [
-          {'time': Duration.zero, 'text': 'Sin subtítulos disponibles'},
+          {'time': Duration.zero, 'text': 'Sin subtÃ­tulos disponibles'},
         ];
         _currentLyricIndex = 0;
         _isSubtitleLoading = false;
@@ -776,7 +826,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _addToGenrePlaylistSync(String songPath, String genre) {
-    final key = genre.isNotEmpty && genre != 'unknown' ? genre : 'Sin género';
+    final key = genre.isNotEmpty && genre != 'unknown' ? genre : 'Sin gÃ©nero';
     _genrePlaylists.putIfAbsent(key, () => []);
     if (!_genrePlaylists[key]!.contains(songPath)) {
       _genrePlaylists[key]!.add(songPath);
@@ -790,7 +840,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final tags = _songTags[song.path];
       final album = tags?['album'];
       final artist = tags?['artist'];
-      final key = (album != null && album.isNotEmpty) ? album : 'Sin álbum';
+      final key = (album != null && album.isNotEmpty) ? album : 'Sin Ã¡lbum';
       albums.putIfAbsent(key, () => []).add(song.path);
       final artistKey = (artist != null && artist.isNotEmpty)
           ? artist
@@ -824,21 +874,52 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _filterByEmotion(String? emotion) {
+  void _filterByEmotion(String? emotion) async {
     if (emotion == null) {
       setState(() {
         _filteredSongs = List.from(_allSongs);
         _isEmotionMenuVisible = false;
       });
-    } else {
+      return;
+    }
+
+    // 1) Prefer server-backed playlist (history per device + emotion)
+    Set<String> paths = {};
+    if (_isConnected && _deviceId != null) {
+      final playlist = await ApiService.getPlaylistByEmotion(_deviceId!, emotion);
+      if (playlist != null) {
+        for (final item in playlist) {
+          final p = item['song_path'] as String?;
+          if (p != null && p.isNotEmpty) paths.add(p);
+        }
+      }
+    }
+
+    // 2) Local metadata fallback (tolerant to label variants)
+    if (paths.isEmpty) {
       final filtered = StorageService.filterSongs(emotion: emotion);
-      final paths = filtered.map((m) => m.songPath).toSet();
-      setState(() {
-        _filteredSongs = _allSongs
-            .where((s) => paths.contains(s.path))
-            .toList();
-        _isEmotionMenuVisible = false;
-      });
+      paths = filtered.map((m) => m.songPath).toSet();
+      if (paths.isEmpty) {
+        // tolerate legacy/variant labels (e.g. server "Alegre" vs "Alegre/Positivo")
+        final all = StorageService.getAllMetadata();
+        final needle = emotion.toLowerCase();
+        for (final m in all) {
+          final e = m.emotion.toLowerCase();
+          if (e == needle || e.contains(needle) || needle.contains(e)) {
+            paths.add(m.songPath);
+          }
+        }
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _filteredSongs = _allSongs.where((s) => paths.contains(s.path)).toList();
+      _isEmotionMenuVisible = false;
+    });
+
+    if (_filteredSongs.isEmpty && mounted) {
+      _showSnackBar('No hay canciones con emoci?n "$emotion" todav?a. Reproduce algunas para entrenar el historial.');
     }
   }
 
@@ -870,7 +951,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _startInitialListening() {
     if (!_hasVoiceSupport || !_speech.isAvailable) return;
     _isListening = true;
-    _showSnackBar('🎤 Escuchando... di un comando');
+    _showSnackBar('ðŸŽ¤ Escuchando... di un comando');
     _speech.listen(
       listenOptions: stt.SpeechListenOptions(partialResults: true),
       onResult: (result) {
@@ -941,7 +1022,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _searchController.text = text;
     _isSearchVisible = true;
 
-    // ── Prioridad 1: Favoritos ──────────────────────────────
+    // â”€â”€ Prioridad 1: Favoritos â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (lower == 'quiero mi favorito' ||
         lower == 'quiero mis favoritos' ||
         lower == 'reproduce mis favoritos' ||
@@ -961,7 +1042,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return;
     }
 
-    // ── Prioridad 2: Artista (sujeto "a") ──────────────────
+    // â”€â”€ Prioridad 2: Artista (sujeto "a") â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     final String? artistName = _extractArtistName(lower, text);
     if (artistName != null && artistName.isNotEmpty) {
       setState(() {
@@ -974,12 +1055,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (_filteredSongs.isNotEmpty) {
         _playSong(_filteredSongs.first);
       } else {
-        _showSnackBar('No encontré al artista "$artistName"');
+        _showSnackBar('No encontrÃ© al artista "$artistName"');
       }
       return;
     }
 
-    // ── Prioridad 3: Canción específica (sin "a" posterior) ─
+    // â”€â”€ Prioridad 3: CanciÃ³n especÃ­fica (sin "a" posterior) â”€
     final String? songQuery = _extractSongQuery(lower, text);
     if (songQuery != null && songQuery.isNotEmpty) {
       setState(() {
@@ -994,12 +1075,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             _filteredSongs.first.path.split(Platform.pathSeparator).last;
         _showSnackBar('Reproduciendo: $title');
       } else {
-        _showSnackBar('No encontré "$songQuery"');
+        _showSnackBar('No encontrÃ© "$songQuery"');
       }
       return;
     }
 
-    // ── Prioridad 4: Comandos de una sola palabra ──────────
+    // â”€â”€ Prioridad 4: Comandos de una sola palabra â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (lower == 'reproduce' ||
         lower == 'reproducir' ||
         lower == 'continuar' ||
@@ -1016,23 +1097,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     if (lower == 'siguiente' || lower == 'saltar' || lower == 'pasa' || lower == 'adelante') {
       _playNextSong();
-      _showSnackBar('Siguiente canción');
+      _showSnackBar('Siguiente canciÃ³n');
       return;
     }
-    if (lower == 'anterior' || lower == 'atras' || lower == 'atrás' ||
+    if (lower == 'anterior' || lower == 'atras' || lower == 'atrÃ¡s' ||
         lower == 'regresa' || lower == 'previo' || lower == 'retrocede') {
       _playPreviousSong();
-      _showSnackBar('Canción anterior');
+      _showSnackBar('CanciÃ³n anterior');
       return;
     }
 
-    // ── Volumen ────────────────────────────────────────────
+    // â”€â”€ Volumen â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (lower.contains('volumen')) {
       _processVolumeCommand(lower, text);
       return;
     }
 
-    // ── Fallback: búsqueda textual amplia ──────────────────
+    // â”€â”€ Fallback: bÃºsqueda textual amplia â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     setState(() {
       _filteredSongs = _allSongs
           .where((s) => s.path.toLowerCase().contains(lower))
@@ -1072,7 +1153,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _player.setVolume(volume);
       _showSnackBar('Volumen: $value%');
     } else {
-      if (lower.contains('sube') || lower.contains('aumenta') || lower.contains('mas') || lower.contains('más')) {
+      if (lower.contains('sube') || lower.contains('aumenta') || lower.contains('mas') || lower.contains('mÃ¡s')) {
         final current = _player.volume;
         _player.setVolume((current + 0.1).clamp(0.0, 1.0));
         _showSnackBar('Volumen: ${(_player.volume * 100).toInt()}%');
@@ -1081,7 +1162,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _player.setVolume((current - 0.1).clamp(0.0, 1.0));
         _showSnackBar('Volumen: ${(_player.volume * 100).toInt()}%');
       } else {
-        _showSnackBar('Decí "volumen al 50" por ejemplo');
+        _showSnackBar('DecÃ­ "volumen al 50" por ejemplo');
       }
     }
     return true;
@@ -1196,7 +1277,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: TextField(
                     controller: _searchController,
                     decoration: InputDecoration(
-                      hintText: "Buscar canción o usa el micrófono...",
+                      hintText: "Buscar canciÃ³n o usa el micrÃ³fono...",
                       prefixIcon: const Icon(Icons.search),
                       suffixIcon: IconButton(
                         icon: Icon(
@@ -1284,9 +1365,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
             _navItem(Icons.library_music, 'Canciones', 0),
-            _navItem(Icons.album, 'Álbumes', 1),
+            _navItem(Icons.album, 'Ãlbumes', 1),
             _navItem(Icons.person, 'Artistas', 2),
-            _navItem(Icons.category, 'Géneros', 3),
+            _navItem(Icons.category, 'GÃ©neros', 3),
           ],
         ),
       ),
@@ -1318,7 +1399,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ),
                   const Text(
-                    'Configuración',
+                    'ConfiguraciÃ³n',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -1351,7 +1432,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   const Divider(color: Colors.white12),
                   ListTile(
                     leading: const Icon(Icons.folder_open, color: Colors.white70),
-                    title: const Text('Añadir carpeta'),
+                    title: const Text('AÃ±adir carpeta'),
                     trailing: const Icon(
                       Icons.add_circle_outline,
                       color: Colors.white38,
@@ -1377,7 +1458,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     leading: const Icon(Icons.search, color: Colors.white70),
                     title: const Text('Escanear dispositivo'),
                     subtitle: const Text(
-                      'Busca carpetas con música automáticamente',
+                      'Busca carpetas con mÃºsica automÃ¡ticamente',
                       style: TextStyle(fontSize: 11, color: Colors.white38),
                     ),
                     onTap: () {
@@ -1723,7 +1804,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           icon: Icon(Icons.auto_awesome, size: 18,
                             color: _isAutoEq ? CustomColors.secondary : Colors.white38),
                           label: Text(
-                            _isAutoEq ? 'EQ automático' : 'Auto EQ',
+                            _isAutoEq ? 'EQ automÃ¡tico' : 'Auto EQ',
                             style: TextStyle(fontSize: 12,
                               color: _isAutoEq ? CustomColors.secondary : Colors.white38),
                           ),
@@ -1869,9 +1950,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   child: Text(
                                     _isSubtitleLoading
                                         ? (_isConnected
-                                              ? "Procesando subtítulos en servidor..."
+                                              ? "Procesando subtÃ­tulos en servidor..."
                                               : "Conectando con servidor...")
-                                        : "Esperando subtítulos...",
+                                        : "Esperando subtÃ­tulos...",
                                     style: const TextStyle(
                                       color: Colors.white38,
                                       fontStyle: FontStyle.italic,
@@ -2080,7 +2161,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _buildAlbumsView() {
     if (_albums.isEmpty) {
       return const Center(
-        child: Text('Sin álbumes', style: TextStyle(color: Colors.white38)),
+        child: Text('Sin Ã¡lbumes', style: TextStyle(color: Colors.white38)),
       );
     }
     return ListView.builder(
@@ -2180,12 +2261,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             Icon(Icons.category, size: 64, color: Colors.white24),
             SizedBox(height: 16),
             Text(
-              'Sin playlists de género',
+              'Sin playlists de gÃ©nero',
               style: TextStyle(color: Colors.white38),
             ),
             SizedBox(height: 8),
             Text(
-              'Reproduce canciones para generar playlists automáticas',
+              'Reproduce canciones para generar playlists automÃ¡ticas',
               style: TextStyle(fontSize: 12, color: Colors.white24),
             ),
           ],
@@ -2250,10 +2331,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _buildEmotionButton("🎵", null),
-          _buildEmotionButton("😊", "Alegre/Positivo"),
-          _buildEmotionButton("😌", "Neutro/Relajado"),
-          _buildEmotionButton("😢", "Triste/Negativo"),
+          _buildEmotionButton("ðŸŽµ", null),
+          _buildEmotionButton("ðŸ˜Š", "Alegre/Positivo"),
+          _buildEmotionButton("ðŸ˜Œ", "Neutro/Relajado"),
+          _buildEmotionButton("ðŸ˜¢", "Triste/Negativo"),
         ],
       ),
     );
@@ -2269,3 +2350,4 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 }
+

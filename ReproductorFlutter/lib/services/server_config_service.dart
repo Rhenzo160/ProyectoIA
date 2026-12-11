@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,6 +13,9 @@ class ServerConfigService {
   static int _httpPort = 8000;
   static int _wsPort = 8000;
   static bool _isOffline = false;
+  static String _updateUrl = ''; // e.g. https://tuservidor.com/app/update.json
+
+  static const _keyUpdateUrl = 'app_update_url';
 
 
   static String get httpBaseUrl => 'http://$_httpIp:$_httpPort';
@@ -92,3 +95,4 @@ class ServerConfigService {
     }
   }
 }
+
