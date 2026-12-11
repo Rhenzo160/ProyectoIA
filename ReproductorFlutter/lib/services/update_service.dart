@@ -30,6 +30,19 @@ class AppUpdateInfo {
   }
 }
 
+class UpdateCheckResult {
+  final AppUpdateInfo? info;
+  final String? error;
+  final bool upToDate;
+  const UpdateCheckResult._({this.info, this.error, this.upToDate = false});
+
+  factory UpdateCheckResult.update(AppUpdateInfo info) => UpdateCheckResult._(info: info);
+  factory UpdateCheckResult.upToDate() => const UpdateCheckResult._(upToDate: true);
+  factory UpdateCheckResult.error(String msg) => UpdateCheckResult._(error: msg);
+
+  bool get hasUpdate => info != null;
+}
+
 class UpdateService {
   // Cambia esta URL por tu manifiesto real (GitHub raw, tu servidor, etc.)
   static const String defaultManifestUrl =
@@ -51,15 +64,23 @@ class UpdateService {
     await prefs.setString(_keyManifestUrl, url.trim());
   }
 
-  static Future<AppUpdateInfo?> checkForUpdate({bool includeSkipped = false}) async {
-    final manifestUrl = await getManifestUrl();
+  static Future<UpdateCheckResult> checkForUpdate({bool includeSkipped = false}) async {
+    final manifestUrl = (await getManifestUrl()).trim();
     if (manifestUrl.isEmpty || manifestUrl.contains('TU_USUARIO')) {
-      return null; // not configured
+      return UpdateCheckResult.error('URL de manifiesto no configurada.');
     }
     try {
-      final res = await http.get(Uri.parse(manifestUrl)).timeout(const Duration(seconds: 10));
-      if (res.statusCode != 200) return null;
-      final data = json.decode(res.body) as Map<String, dynamic>;
+      final uri = Uri.parse(manifestUrl);
+      final res = await http.get(uri).timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) {
+        return UpdateCheckResult.error(
+          'No se pudo leer el manifiesto (HTTP ${res.statusCode}). URL: $manifestUrl');
+      }
+      final decoded = json.decode(res.body);
+      if (decoded is! Map<String, dynamic>) {
+        return UpdateCheckResult.error('El manifiesto no es un JSON v?lido (objeto).');
+      }
+      final data = decoded;
       // allow platform-specific keys: {"android": {...}, "windows": {...}}
       Map<String, dynamic> platformData = data;
       if (Platform.isAndroid && data['android'] is Map) {
@@ -68,20 +89,24 @@ class UpdateService {
         platformData = Map<String, dynamic>.from(data['windows'] as Map);
       }
       final info = AppUpdateInfo.fromJson(platformData);
-      if (info.latestVersion.isEmpty || info.downloadUrl.isEmpty) return null;
+      if (info.latestVersion.isEmpty || info.downloadUrl.isEmpty) {
+        return UpdateCheckResult.error('El manifiesto no tiene latestVersion/downloadUrl para esta plataforma.');
+      }
 
       final isNewer = _isNewer(info.latestVersion, currentVersion, currentBuild);
-      if (!isNewer) return null;
+      if (!isNewer) return UpdateCheckResult.upToDate();
 
       if (!includeSkipped) {
         final prefs = await SharedPreferences.getInstance();
         final skipped = prefs.getString(_keySkippedVersion);
-        if (skipped == info.latestVersion && !info.mandatory) return null;
+        if (skipped == info.latestVersion && !info.mandatory) {
+          return UpdateCheckResult.upToDate();
+        }
       }
-      return info;
+      return UpdateCheckResult.update(info);
     } catch (e) {
       debugPrint('Update check failed: $e');
-      return null;
+      return UpdateCheckResult.error('Error al comprobar actualizaci?n: $e');
     }
   }
 
@@ -98,7 +123,8 @@ class UpdateService {
 
     final currentParts = current.split('+');
     final currentName = currentParts[0].trim();
-    final currentBuildParsed = currentParts.length > 1 ? int.tryParse(currentParts[1].trim()) ?? 0 : currentBuildNum;
+    final currentBuildParsed =
+        currentParts.length > 1 ? int.tryParse(currentParts[1].trim()) ?? 0 : currentBuildNum;
 
     final l = latestName.split('.').map((e) => int.tryParse(e) ?? 0).toList();
     final c = currentName.split('.').map((e) => int.tryParse(e) ?? 0).toList();
@@ -120,7 +146,13 @@ class UpdateService {
         final result = await Process.run('cmd', ['/c', 'start', '', uri.toString()]);
         return result.exitCode == 0;
       } else if (Platform.isAndroid) {
-        final result = await Process.run('am', ['start', '-a', 'android.intent.action.VIEW', '-d', uri.toString()]);
+        final result = await Process.run('am', [
+          'start',
+          '-a',
+          'android.intent.action.VIEW',
+          '-d',
+          uri.toString(),
+        ]);
         return result.exitCode == 0;
       } else if (Platform.isLinux) {
         final result = await Process.run('xdg-open', [uri.toString()]);

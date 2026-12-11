@@ -23,6 +23,7 @@ dependencies:
   device_info_plus: ^11.2.0
   mp3_info: ^0.2.3
   speech_to_text: ^7.0.0
+  just_audio_windows: ^0.2.4
 
 dev_dependencies:
   flutter_test:

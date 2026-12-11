@@ -1,0 +1,32 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  "mcp": {
+    "servers": {
+      // Documentación actualizada de librerías (sin clave usa el cupo anónimo).
+      "context7": {
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp",
+        "oauth": false
+      },
+
+      // Navegador real para probar la app. Requiere: npx playwright install chromium
+      "playwright": {
+        "type": "local",
+        "command": ["npx", "-y", "@playwright/mcp@latest", "--headless"]
+      },
+
+      // GitHub MCP remoto: usa un PAT en la variable de entorno GITHUB_PAT.
+      // Quitar "disabled": true cuando GITHUB_PAT esté definido.
+      "github": {
+        "type": "remote",
+        "url": "https://api.githubcopilot.com/mcp/",
+        "oauth": false,
+        "disabled": true,
+        "headers": {
+          "Authorization": "Bearer {env:GITHUB_PAT}"
+        }
+      }
+    }
+  }
+}

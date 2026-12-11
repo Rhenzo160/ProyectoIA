@@ -75,12 +75,13 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
-  final AndroidEqualizer _equalizer = AndroidEqualizer();
+  final AndroidEqualizer? _equalizer =
+      Platform.isAndroid ? AndroidEqualizer() : null;
   late final AudioPlayer _player = AudioPlayer(
     handleAudioSessionActivation: false,
-    audioPipeline: AudioPipeline(
-      androidAudioEffects: [_equalizer],
-    ),
+    audioPipeline: _equalizer != null
+        ? AudioPipeline(androidAudioEffects: [_equalizer as AndroidAudioEffect])
+        : AudioPipeline(),
   );
   final AudioRecorder _audioRecorder = AudioRecorder();
   final AnimationSyncService _animationService = AnimationSyncService();
@@ -248,9 +249,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _checkForAppUpdate({bool manual = false}) async {
-    final info = await UpdateService.checkForUpdate(includeSkipped: manual);
-    if (!mounted || info == null) {
-      if (manual && mounted) _showSnackBar('No hay actualizaciones disponibles.');
+    final result = await UpdateService.checkForUpdate(includeSkipped: manual);
+    if (!mounted) return;
+    if (result.error != null) {
+      if (manual) _showSnackBar(result.error!);
+      return;
+    }
+    final info = result.info;
+    if (info == null) {
+      if (manual) _showSnackBar('No hay actualizaciones disponibles.');
       return;
     }
     showDialog(
@@ -411,7 +418,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       });
 
       await _player.setFilePath(file.path);
-      _player.play();
+      await _player.play();
 
       _incrementPlayCount(file.path);
       if (_isAutoEq) {
@@ -619,6 +626,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _applyGenreEqPreset(String genre) async {
+    // Ecualizador Android (just_audio) solo en Android.
+    final eq = _equalizer;
+    if (eq == null) return;
     try {
       final key = _genreEqPresets.keys.firstWhere(
         (k) => genre.contains(k),
@@ -629,7 +639,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       AndroidEqualizerParameters? params;
       for (int attempt = 0; attempt < 10; attempt++) {
         try {
-          params = await _equalizer.parameters.timeout(
+          params = await eq.parameters.timeout(
             const Duration(milliseconds: 300),
           );
           break;
@@ -638,7 +648,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
       }
       if (params == null) return;
-      await _equalizer.setEnabled(true);
+      await eq.setEnabled(true);
       for (int i = 0; i < preset.length && i < params.bands.length; i++) {
         await params.bands[i].setGain(preset[i]);
       }
@@ -1409,25 +1419,32 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ListTile(
                     leading: const Icon(Icons.equalizer, color: Colors.white70),
                     title: const Text('Ecualizador'),
+                    subtitle: !Platform.isAndroid
+                        ? const Text('Disponible en Android',
+                            style: TextStyle(color: Colors.white38, fontSize: 12))
+                        : null,
                     trailing: const Icon(
                       Icons.chevron_right,
                       color: Colors.white38,
                     ),
-                    onTap: () async {
-                      Navigator.pop(ctx);
-                      final sessionId = await _getAudioSessionId();
-                      if (!context.mounted) return;
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => EqualizerScreen(
-                            player: _player,
-                            equalizer: _equalizer,
-                            audioSessionId: sessionId,
-                          ),
-                        ),
-                      );
-                    },
+                    onTap: !Platform.isAndroid
+                        ? null
+                        : () async {
+                            Navigator.pop(ctx);
+                            final sessionId = await _getAudioSessionId();
+                            final eq = _equalizer;
+                            if (!context.mounted || eq == null) return;
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => EqualizerScreen(
+                                  player: _player,
+                                  equalizer: eq,
+                                  audioSessionId: sessionId,
+                                ),
+                              ),
+                            );
+                          },
                   ),
                   const Divider(color: Colors.white12),
                   ListTile(
