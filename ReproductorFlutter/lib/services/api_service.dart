@@ -42,8 +42,9 @@ class ApiService {
       final uri = Uri.parse('$baseUrl/api/v1/analyze');
       final request = http.MultipartRequest('POST', uri)
         ..files.add(await http.MultipartFile.fromPath('file', audioFile.path));
+      // Whisper en CPU puede tardar varios minutos con canciones largas.
       final response = await request.send().timeout(
-        const Duration(seconds: 60),
+        const Duration(seconds: 240),
         onTimeout: () => throw _TimeoutException(),
       );
       final responseBody = await response.stream.bytesToString();
@@ -63,7 +64,7 @@ class ApiService {
       final request = http.MultipartRequest('POST', uri)
         ..files.add(await http.MultipartFile.fromPath('file', audioFile.path));
       final response = await request.send().timeout(
-        const Duration(seconds: 30),
+        const Duration(seconds: 120),
         onTimeout: () => throw _TimeoutException(),
       );
       final responseBody = await response.stream.bytesToString();
@@ -115,6 +116,48 @@ class ApiService {
     }
   }
 
+  /// Historial de reproducción guardado en el servidor para este dispositivo.
+  static Future<List<Map<String, dynamic>>?> getHistory(
+    String deviceId, {
+    int limit = 50,
+  }) async {
+    if (ServerConfigService.isOffline || baseUrl.isEmpty) return null;
+    try {
+      final uri = Uri.parse('$baseUrl/api/v1/history/$deviceId')
+          .replace(queryParameters: {'limit': limit.toString()});
+      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+      isConnected = response.statusCode == 200;
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        if (data['status'] == 'success') {
+          return List<Map<String, dynamic>>.from(data['history']);
+        }
+      }
+      return null;
+    } catch (e) {
+      isConnected = false;
+      return null;
+    }
+  }
+
+  /// Borra el historial remoto de este dispositivo. Devuelve cuántos eliminó.
+  static Future<int> clearHistory(String deviceId) async {
+    if (ServerConfigService.isOffline || baseUrl.isEmpty) return 0;
+    try {
+      final uri = Uri.parse('$baseUrl/api/v1/history/$deviceId');
+      final response = await http.delete(uri).timeout(const Duration(seconds: 10));
+      isConnected = response.statusCode == 200;
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        return (data['deleted'] as num?)?.toInt() ?? 0;
+      }
+      return 0;
+    } catch (e) {
+      isConnected = false;
+      return 0;
+    }
+  }
+
   static Future<List<Map<String, dynamic>>?> getPlaylistByEmotion(
     String deviceId,
     String emotion,
@@ -134,6 +177,41 @@ class ApiService {
     } catch (e) {
       isConnected = false;
       return null;
+    }
+  }
+
+  /// Emisoras públicas sugeridas por el servidor (streaming en línea).
+  static Future<List<Map<String, dynamic>>?> getRadioStations() async {
+    if (ServerConfigService.isOffline || baseUrl.isEmpty) return null;
+    try {
+      final uri = Uri.parse('$baseUrl/api/v1/radio');
+      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        if (data['status'] == 'success') {
+          return List<Map<String, dynamic>>.from(data['stations']);
+        }
+      }
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /// Verifica que un enlace de audio/radio responde antes de reproducirlo.
+  static Future<bool> checkStreamUrl(String url) async {
+    if (ServerConfigService.isOffline || baseUrl.isEmpty) return false;
+    try {
+      final uri = Uri.parse('$baseUrl/api/v1/radio/check')
+          .replace(queryParameters: {'url': url});
+      final response = await http.get(uri).timeout(const Duration(seconds: 8));
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        return data['ok'] == true;
+      }
+      return false;
+    } catch (e) {
+      return false;
     }
   }
 }

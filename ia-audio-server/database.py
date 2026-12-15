@@ -34,3 +34,11 @@ class HistoryEntry(Base):
 
 # Crear tablas en la BD
 Base.metadata.create_all(bind=engine)
+
+
+def get_song_stats(db, device_id: str):
+    rows = db.query(HistoryEntry).filter(HistoryEntry.device_id == device_id).all()
+    return {
+        "total": len(rows),
+        "emotions": {e: sum(1 for r in rows if r.emotion == e) for e in set(r.emotion for r in rows)},
+    }

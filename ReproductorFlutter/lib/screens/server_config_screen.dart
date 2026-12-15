@@ -58,7 +58,7 @@ class _ServerConfigScreenState extends State<ServerConfigScreen> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('ConfiguraciÃ³n guardada'),
+          content: Text('Configuración guardada'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -76,7 +76,7 @@ class _ServerConfigScreenState extends State<ServerConfigScreen> {
     if (!mounted) return;
     setState(() {
       _isTesting = false;
-      _testResult = ok ? 'ConexiÃ³n exitosa' : 'Sin conexiÃ³n';
+      _testResult = ok ? 'Conexión exitosa' : 'Sin conexión';
     });
   }
 
@@ -109,24 +109,24 @@ class _ServerConfigScreenState extends State<ServerConfigScreen> {
     await UpdateService.setManifestUrl(_updateUrlController.text.trim());
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('URL de actualizaci?n guardada'), behavior: SnackBarBehavior.floating),
+      const SnackBar(content: Text('URL de actualización guardada'), behavior: SnackBarBehavior.floating),
     );
   }
 
   Future<void> _checkForUpdate() async {
     setState(() {
       _isCheckingUpdate = true;
-      _updateStatus = 'Buscando actualizaci?n...';
+      _updateStatus = 'Buscando actualización...';
     });
     await _saveUpdateUrl();
     final info = await UpdateService.checkForUpdate(includeSkipped: true);
     if (!mounted) return;
     setState(() => _isCheckingUpdate = false);
     if (info == null) {
-      setState(() => _updateStatus = 'No hay actualizaci?n disponible (o URL no configurada).');
+      setState(() => _updateStatus = 'No hay actualización disponible (o URL no configurada).');
       return;
     }
-    setState(() => _updateStatus = 'Nueva versi?n: ${info.latestVersion}');
+    setState(() => _updateStatus = 'Nueva versión: ${info.latestVersion}');
     _showUpdateDialog(info);
   }
 
@@ -135,20 +135,20 @@ class _ServerConfigScreenState extends State<ServerConfigScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF1A1A1A),
-        title: const Text('Actualizaci?n disponible'),
+        title: const Text('Actualización disponible'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Versi?n actual: ${UpdateService.currentVersion}+${UpdateService.currentBuild}'),
+            Text('Versión actual: ${UpdateService.currentVersion}+${UpdateService.currentBuild}'),
             const SizedBox(height: 6),
-            Text('Nueva versi?n: ${info.latestVersion}', style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text('Nueva versión: ${info.latestVersion}', style: const TextStyle(fontWeight: FontWeight.bold)),
             if ((info.notes ?? '').isNotEmpty) ...[
               const SizedBox(height: 10),
               Text(info.notes!, style: const TextStyle(color: Colors.white70, fontSize: 13)),
             ],
             const SizedBox(height: 10),
-            const Text('Se abrir? el enlace de descarga en el navegador/gestor del sistema.',
+            const Text('Se abrirá el enlace de descarga en el navegador/gestor del sistema.',
                 style: TextStyle(color: Colors.white54, fontSize: 12)),
           ],
         ),
@@ -179,7 +179,7 @@ class _ServerConfigScreenState extends State<ServerConfigScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF0D0D0D),
       appBar: AppBar(
-        title: const Text('ConfiguraciÃ³n del Servidor'),
+        title: const Text('Configuración del Servidor'),
         backgroundColor: const Color(0xFF141414),
         actions: [
           TextButton.icon(
@@ -196,7 +196,7 @@ class _ServerConfigScreenState extends State<ServerConfigScreen> {
             title: const Text('Modo offline'),
             subtitle: Text(
               _isOffline
-                  ? 'Sin conexiÃ³n al servidor'
+                  ? 'Sin conexión al servidor'
                   : 'Conectado al servidor IA',
               style: const TextStyle(color: Colors.white54),
             ),
@@ -209,7 +209,7 @@ class _ServerConfigScreenState extends State<ServerConfigScreen> {
             TextField(
               controller: _ipController,
               decoration: const InputDecoration(
-                labelText: 'DirecciÃ³n IP del servidor',
+                labelText: 'Dirección IP del servidor',
                 hintText: '192.168.55.6',
                 prefixIcon: Icon(Icons.computer),
               ),
@@ -259,7 +259,7 @@ class _ServerConfigScreenState extends State<ServerConfigScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.wifi_find),
-                    label: const Text('Probar conexiÃ³n'),
+                    label: const Text('Probar conexión'),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -323,14 +323,14 @@ class _ServerConfigScreenState extends State<ServerConfigScreen> {
           const Text('Actualizaciones (por internet)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
           const Text(
-            'Configura una URL de manifiesto JSON. La app la consultar? y abrir? el enlace de descarga cuando haya una versi?n nueva.',
+            'Configura una URL de manifiesto JSON. La app la consultará y abrirá el enlace de descarga cuando haya una versión nueva.',
             style: TextStyle(color: Colors.white54, fontSize: 12),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _updateUrlController,
             decoration: const InputDecoration(
-              labelText: 'URL del manifiesto de actualizaci?n',
+              labelText: 'URL del manifiesto de actualización',
               hintText: 'https://.../update.json',
               prefixIcon: Icon(Icons.system_update),
             ),
@@ -353,7 +353,7 @@ class _ServerConfigScreenState extends State<ServerConfigScreen> {
                   icon: _isCheckingUpdate
                       ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.cloud_download),
-                  label: const Text('Buscar actualizaci?n'),
+                  label: const Text('Buscar actualización'),
                 ),
               ),
             ],
@@ -363,16 +363,16 @@ class _ServerConfigScreenState extends State<ServerConfigScreen> {
             Text(_updateStatus, style: const TextStyle(color: Colors.white70, fontSize: 13)),
           ],
           const SizedBox(height: 8),
-          Text('Versi?n actual: ${UpdateService.currentVersion}+${UpdateService.currentBuild}',
+          Text('Versión actual: ${UpdateService.currentVersion}+${UpdateService.currentBuild}',
               style: const TextStyle(color: Colors.white38, fontSize: 12)),
           const SizedBox(height: 20),
           const Divider(color: Colors.white12),
           const SizedBox(height: 8),
-          const Text('Depuraci?n en Windows', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          const Text('Depuración en Windows', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
           const Text(
-            'Si "flutter run -d windows" falla por symlinks en esta PC: ejecuta como Administrador el archivo "run_windows_admin.cmd" (en la ra?z del proyecto). '
-            'Eso habilita symlinks y lanza la app en Windows para depurar sin tel?fono.',
+            'Si "flutter run -d windows" falla por symlinks en esta PC: ejecuta como Administrador el archivo "run_windows_admin.cmd" (en la raíz del proyecto). '
+            'Eso habilita symlinks y lanza la app en Windows para depurar sin teléfono.',
             style: TextStyle(color: Colors.white54, fontSize: 12),
           ),
         ],
